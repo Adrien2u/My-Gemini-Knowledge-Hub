@@ -118,13 +118,12 @@ class GeminiFileSearch:
         display_name = os.path.basename(file_path)
         
         try:
-            # Upload file to the store
-            with open(file_path, 'rb') as f:
-                upload_op = self.client.file_search_stores.upload_file(
-                    name=self.store_name,
-                    file=f,
-                    config=types.UploadFileConfig(display_name=display_name)
-                )
+            # Upload file to the store using upload_to_file_search_store
+            upload_op = self.client.file_search_stores.upload_to_file_search_store(
+                file=file_path,
+                file_search_store_name=self.store_name,
+                config={'display_name': display_name}
+            )
             
             # Wait for upload operation to complete
             max_wait_time = 300  # 5 minutes
@@ -140,14 +139,11 @@ class GeminiFileSearch:
                 if hasattr(upload_op, 'error') and upload_op.error:
                     print(f"[ERROR] Upload failed for {display_name}: {upload_op.error}")
                     return None
-                    
-                file_name = None
-                if hasattr(upload_op, 'result'):
-                    file_name = getattr(upload_op.result, 'name', None)
                 
                 self.uploaded_files.add(file_path)
                 print(f"[OK] Uploaded and indexed: {display_name}")
-                return file_name
+                # Return display_name as success indicator (result.name may not exist)
+                return display_name
             else:
                 print(f"[ERROR] Upload timed out for {display_name}")
                 return None
@@ -239,8 +235,8 @@ class GeminiFileSearch:
         try:
             # Configure file search tool
             file_search_tool = types.Tool(
-                file_search=types.FileSearchTool(
-                    file_search_store=self.store_name
+                file_search=types.FileSearch(
+                    file_search_store_names=[self.store_name]
                 )
             )
             
@@ -379,10 +375,31 @@ class GeminiFileSearch:
             
             # Success summary
             print("\n=== Setup Complete ===")
-            print(f"[OK] Store: {self.store_display_name}")
-            print(f"[OK] Store name: {self.store_name}")
-            print(f"[OK] Files indexed: {len(self.uploaded_files)}")
-            print("[OK] Ready for queries")
+            print(f"Store: {self.store_display_name}")
+            print(f"Store ID: {self.store_name}")
+            print(f"Files indexed: {len(self.uploaded_files)}")
+            
+            # Show user documents (exclude Hub's own files)
+            hub_dir = os.path.dirname(os.path.abspath(__file__))
+            user_files = [f for f in self.uploaded_files 
+                         if not os.path.abspath(f).startswith(hub_dir)]
+            
+            if user_files:
+                print("\nYour Indexed Documents:")
+                sorted_files = sorted([os.path.basename(f) for f in user_files])
+                for i, filename in enumerate(sorted_files[:10], 1):
+                    print(f"  {i}. {filename}")
+                if len(sorted_files) > 10:
+                    print(f"  ... and {len(sorted_files) - 10} more")
+            elif self.uploaded_files:
+                print(f"\n({len(self.uploaded_files)} Hub files indexed for reference)")
+            
+            # Next steps
+            print("\n--- What You Can Do Now ---")
+            print("- Ask questions about your documents using test_query.py")
+            print("- Get answers with citations from your indexed files")
+            print("- Import this module in your own scripts for custom queries")
+            print("\nTo add more documents: Copy files to your document folder and run setup again.")
             
             return True
             
@@ -436,10 +453,6 @@ def main():
     
     if not success:
         print("[ERROR] Setup failed")
-        return
-    
-    print("\n[OK] Knowledge Hub is ready!")
-    print("Run test_query.py to test queries against your knowledge base.")
 
 
 if __name__ == '__main__':
