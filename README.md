@@ -62,4 +62,4 @@ python test_query.py
 
 ## License
 
-MIT
+N/A
